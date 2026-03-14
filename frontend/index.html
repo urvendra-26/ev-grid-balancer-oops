@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EV Grid Balancer | Dashboard</title>
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Leaflet CSS for Maps -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <link rel="stylesheet" href="css/style.css">
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- Firebase -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+</head>
+<body class="dashboard-page">
+
+    <!-- Top Navigation -->
+    <nav class="navbar glass-panel-dark">
+        <div class="nav-brand">
+            <span class="logo">⚡</span>
+            <span>EV Grid Balancer</span>
+        </div>
+        <div class="nav-user">
+            <span id="user-tier-badge" class="tier-badge">🥇 Gold</span>
+            <span id="user-points" class="points"><span class="star">⭐</span> 0 pts</span>
+            <div class="user-profile">
+                <span id="user-name">User</span>
+                <button id="logout-btn" class="icon-btn">🚪</button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="dashboard-grid">
+        
+        <!-- Left Column: Grid Status & Advice -->
+        <div class="col-left">
+            <!-- Alert Banner -->
+            <div id="alert-banner" class="alert-banner hidden">
+                <span class="alert-icon">⚠️</span>
+                <span id="alert-message">Grid alert message here.</span>
+            </div>
+            
+            <!-- Real-time Status Card -->
+            <div class="card glass-panel" id="grid-status-card">
+                <h2>Current Grid Load</h2>
+                <div class="gauge-container">
+                    <canvas id="load-gauge" width="200" height="150"></canvas>
+                    <div class="gauge-value" id="current-load-val">--%</div>
+                </div>
+                <div class="status-summary">
+                    <h3 id="status-level">Loading...</h3>
+                    <p id="status-detail" class="text-muted">Fetching grid data...</p>
+                </div>
+                <div id="festival-badge" class="festival-badge hidden">
+                    🎉 <span id="festival-name"></span> effect active
+                </div>
+            </div>
+
+            <!-- Smart Home Charging Controller -->
+            <div class="card glass-panel home-charger-card">
+                <h2>Home Charger Optimizer</h2>
+                
+                <div class="charger-recommendation" id="charger-rec-box">
+                    <div class="rec-icon" id="rec-icon">⏳</div>
+                    <div class="rec-text">
+                        <h3 id="rec-title">Analyzing...</h3>
+                        <p id="rec-desc">Waiting for recommendation engine</p>
+                    </div>
+                </div>
+                
+                <div class="charging-stats">
+                    <div class="stat">
+                        <span class="label">Approved Rate</span>
+                        <span class="value highlight" id="rec-rate">-- kW</span>
+                    </div>
+                    <div class="stat">
+                        <span class="label">Next Best Window</span>
+                        <span class="value" id="rec-window">--:--</span>
+                    </div>
+                    <div class="stat">
+                        <span class="label">Green Bonus</span>
+                        <span class="value text-green" id="rec-bonus">+0</span>
+                    </div>
+                </div>
+                
+                <div class="charger-actions">
+                    <button class="action-btn outline">Slow Charge</button>
+                    <button class="action-btn primary" id="auto-charge-btn">Auto Smart Charge</button>
+                </div>
+            </div>
+            
+            <!-- CO2 Impact Card -->
+            <div class="card glass-panel eco-card">
+                <h2>Your Eco Impact</h2>
+                <div class="eco-stats">
+                    <div class="eco-circle">
+                        <span class="eco-val" id="co2-saved">0</span>
+                        <span class="eco-unit">kg CO₂</span>
+                    </div>
+                    <div class="eco-trees">
+                        🌲 <span id="trees-planted">0</span> trees equivalent
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Right Column: Map, Range & Forecast -->
+        <div class="col-right">
+            
+            <div class="tabs-container glass-panel">
+                <div class="tabs-header">
+                    <button class="tab-btn active" data-target="tab-forecast">Load Forecast</button>
+                    <button class="tab-btn" data-target="tab-map">Stations Map</button>
+                    <button class="tab-btn" data-target="tab-planner">Range Planner</button>
+                </div>
+                
+                <div class="tabs-content">
+                    
+                    <!-- Forecast Tab -->
+                    <div id="tab-forecast" class="tab-pane active">
+                        <div class="chart-container">
+                            <canvas id="forecast-chart"></canvas>
+                        </div>
+                        <p class="chart-hint">AI (Prophet + XGBoost) 24h prediction</p>
+                        
+                        <!-- Heatmap -->
+                        <h3 class="mt-4">Weekly Peak Load Heatmap</h3>
+                        <div class="heatmap-container" id="heatmap-container">
+                            <!-- Heatmap squares injected via JS -->
+                        </div>
+                    </div>
+                    
+                    <!-- Map Tab -->
+                    <div id="tab-map" class="tab-pane hidden">
+                        <div id="map" class="map-view"></div>
+                        <div class="map-legend mt-2">
+                            <span class="legend-item"><span class="dot dc"></span> DC Fast</span>
+                            <span class="legend-item"><span class="dot ac-fast"></span> AC Fast</span>
+                            <span class="legend-item"><span class="dot ac-slow"></span> AC Slow</span>
+                        </div>
+                    </div>
+                    
+                    <!-- Planner Tab -->
+                    <div id="tab-planner" class="tab-pane hidden">
+                        <div class="planner-form">
+                            <div class="input-group">
+                                <label>Destination Coordinates (Lat, Lng)</label>
+                                <div class="coord-inputs">
+                                    <input type="number" id="dest-lat" placeholder="Latitude" value="28.4946" step="0.0001">
+                                    <input type="number" id="dest-lng" placeholder="Longitude" value="77.0891" step="0.0001">
+                                </div>
+                            </div>
+                            <button id="plan-route-btn" class="primary-btn mt-2">Check Feasibility</button>
+                        </div>
+                        
+                        <div id="planner-result" class="planner-result hidden mt-4">
+                            <!-- Injected by JS -->
+                        </div>
+                    </div>
+                    
+                </div>
+            </div>
+            
+        </div>
+    </main>
+
+    <script src="js/auth.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
